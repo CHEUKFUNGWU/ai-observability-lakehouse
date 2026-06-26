@@ -234,6 +234,30 @@ def test_doris_prompt_version_daily_metrics_columns_match_contract():
     assert render_prompt_version_request_1d_doris_columns() in prompt_section
 
 
+def test_doris_prompt_version_ads_contains_comparison_numerators():
+    sql = (REPO_ROOT / "sql" / "create_doris_tables.sql").read_text(encoding="utf-8")
+    ads_section = sql.split(
+        "CREATE TABLE IF NOT EXISTS ai_observability.ads_observability_prompt_prompt_version_metrics",
+        1,
+    )[1]
+    ads_section = ads_section.split("CREATE TABLE IF NOT EXISTS ai_observability.ads_observability_retrieval_daily_quality", 1)[0]
+
+    for column in (
+        "success_count BIGINT NOT NULL",
+        "error_count BIGINT NOT NULL",
+        "total_tokens BIGINT NOT NULL",
+        "evaluation_count BIGINT NOT NULL",
+        "pass_count BIGINT NOT NULL",
+        "fail_count BIGINT NOT NULL",
+        "evaluation_score_numerator DOUBLE NOT NULL",
+        "evaluation_score_denominator BIGINT NOT NULL",
+        "metadata_conflict_count BIGINT NOT NULL",
+    ):
+        assert column in ads_section
+    assert "success_rate" not in ads_section
+    assert "pass_rate" not in ads_section
+
+
 def test_doris_llm_feature_env_daily_metrics_columns_match_contract():
     sql = (REPO_ROOT / "sql" / "create_doris_tables.sql").read_text(encoding="utf-8")
     feature_env_section = sql.split("CREATE TABLE IF NOT EXISTS ai_observability.dws_ai_llm_feature_env_request_1d", 1)[1]

@@ -844,7 +844,13 @@ CREATE TABLE IF NOT EXISTS ai_observability.dws_ai_prompt_version_request_1d
     p95_latency_ms BIGINT NOT NULL,
     total_token_cnt_1d BIGINT NOT NULL,
     estimated_cost_amt_1d DOUBLE NOT NULL,
-    avg_evaluation_score DOUBLE NULL
+    evaluation_cnt_1d BIGINT NOT NULL,
+    pass_cnt_1d BIGINT NOT NULL,
+    fail_cnt_1d BIGINT NOT NULL,
+    evaluation_score_num_1d DOUBLE NOT NULL,
+    evaluation_score_den_1d BIGINT NOT NULL,
+    avg_evaluation_score DOUBLE NULL,
+    metadata_conflict_cnt_1d BIGINT NOT NULL
 )
 DUPLICATE KEY(`date`, prompt_id, prompt_version, model_name)
 PARTITION BY RANGE(`date`) ()
@@ -1024,10 +1030,19 @@ CREATE TABLE IF NOT EXISTS ai_observability.ads_observability_prompt_prompt_vers
     prompt_version VARCHAR(64) NOT NULL,
     model_name VARCHAR(256) NOT NULL,
     request_count BIGINT NOT NULL,
+    success_count BIGINT NOT NULL,
+    error_count BIGINT NOT NULL,
+    total_tokens BIGINT NOT NULL,
+    estimated_cost_usd DOUBLE NOT NULL,
     avg_latency_ms DOUBLE NOT NULL,
     p95_latency_ms BIGINT NOT NULL,
-    error_count BIGINT NOT NULL,
-    estimated_cost_usd DOUBLE NOT NULL
+    evaluation_count BIGINT NOT NULL,
+    pass_count BIGINT NOT NULL,
+    fail_count BIGINT NOT NULL,
+    evaluation_score_numerator DOUBLE NOT NULL,
+    evaluation_score_denominator BIGINT NOT NULL,
+    avg_evaluation_score DOUBLE NULL,
+    metadata_conflict_count BIGINT NOT NULL
 )
 DUPLICATE KEY(`date`, prompt_id, prompt_version, model_name)
 PARTITION BY RANGE(`date`) ()

@@ -97,7 +97,7 @@ erDiagram
 | `dws_ai_guardrail_rule_check_1d` | 每日 app × rule category × action |
 | `dws_ai_cost_team_request_1d` | 每日 team × app × model |
 | `dws_ai_evaluation_feature_judgment_1d` | 每日 app × feature × evaluation dimension × evaluated model |
-| `dws_ai_prompt_version_request_1d` | 每日 prompt × version × model |
+| `dws_ai_prompt_version_request_1d` | 每日 prompt × version × model；请求、成本、token、时延、evaluation pass/fail 与 score 分子/分母 |
 | `dws_ai_platform_component_health_1d` | 每日 component × metric |
 
 DWS 原则上保存可直接聚合的 count、token、amount、duration、score 和 distinct count。成功率、错误率、满意度等 rate 默认由查询/ADS 使用分子和分母计算。
@@ -120,7 +120,7 @@ DWS 原则上保存可直接聚合的 count、token、amount、duration、score 
 |---|---|
 | `ads_observability_cost_feature_anomaly` | feature 成本异常 |
 | `ads_observability_sla_feature_report` | feature 日 SLA 结果 |
-| `ads_observability_prompt_prompt_version_metrics` | Prompt 版本效果消费表 |
+| `ads_observability_prompt_prompt_version_metrics` | Prompt 版本效果消费表；按 prompt/version/model 对比请求、成本、token、时延、evaluation 与 score 分子/分母 |
 | `ads_observability_retrieval_daily_quality` | 检索命中、零结果和时延质量 |
 | `ads_observability_feedback_daily_satisfaction` | 满意度与再生成风险 |
 | `ads_observability_guardrail_daily_violation` | 规则触发、阻断和策略时延 |
@@ -146,14 +146,22 @@ DWS 原则上保存可直接聚合的 count、token、amount、duration、score 
 
 精确类型、nullable/default 和列顺序不要从本文复制；实现时使用共享 contract 和对应 DDL。
 
-## 9. 时间、迟到与快照
+## 9. Prompt Version Comparison
+
+`dws_ai_prompt_version_request_1d` 是 prompt version 分析的唯一复用 DWS，不为 Langfuse-derived prompt analytics 新建平行 prompt DWS。它从 `dwd_ai_llm_request_di` 聚合每日 prompt/version/model 请求事实，并通过 `request_id` 将 `dwd_ai_evaluation_judgment_di` 归因到同一 prompt key。
+
+缺失的 `prompt_id`、`prompt_version` 或 `model_name` 统一落到 `unknown`。同一 `request_id` 在同一天出现多个 prompt/version/model key 时，不把 evaluation score 复制到多个 prompt；DWS 通过 `metadata_conflict_cnt_1d` 暴露冲突请求数量。
+
+ADS `ads_observability_prompt_prompt_version_metrics` 直接消费该 DWS，保留 `request_count`、`success_count`、`error_count`、`evaluation_count`、`pass_count`、`fail_count`、`evaluation_score_numerator` 和 `evaluation_score_denominator`。成功率、错误率、pass rate 与平均 score 由查询或比较函数使用累计分子/分母派生，不平均每日 rate。
+
+## 10. 时间、迟到与快照
 
 - DWD 使用事件对应的 `date` 分区，而不是处理机器当天日期。
 - Flink 聚合按 event time 和 watermark 工作；当前小时窗口使用 5 秒 watermark，真实环境应按迟到分布调整。
 - 异步 feedback/evaluation 可能晚于 request 到达；session 与 Prompt 质量重算要允许回填。
 - DIM 是日全量语义。历史事实重算必须固定所需快照语义，避免用当前组织/价格覆盖历史口径。
 
-## 10. 指标约束
+## 11. 指标约束
 
 - `request_count = success_count + error_count` 仅在状态全集严格为 success/error 时成立。
 - rate 使用安全除法：分母为 0 时返回 NULL 或明确约定值，不默认返回 0。
@@ -163,7 +171,7 @@ DWS 原则上保存可直接聚合的 count、token、amount、duration、score 
 
 详细公式见[指标定义](metric_definitions.md)。
 
-## 11. 生命周期
+## 12. 生命周期
 
 - ODS/DWD 支持追踪与回放，应比可重建的 DWS/ADS 保留更久。
 - Doris 当前动态月分区配置保留至少过去 12 个月并创建未来 3 个月。

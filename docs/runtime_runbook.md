@@ -240,7 +240,7 @@ Platform thresholds are managed in `config/platform_health_thresholds.yaml`. All
 
 ## Langfuse External Observability POC
 
-The Langfuse POC treats Langfuse as an External Observability Source per ADR 011. It normalizes representative Langfuse records into existing DWD-compatible event contracts and does not create Langfuse-specific DWD tables or ADS assets.
+The Langfuse POC treats Langfuse as an External Observability Source per ADR 011. It normalizes representative Langfuse records into existing DWD-compatible event contracts and does not create Langfuse-specific DWD tables.
 
 Trace rules:
 
@@ -260,6 +260,13 @@ Score Event split rules:
 - Feedback scores preserve allowed contract fields such as trace/request/run correlation, user/session metadata, feedback action type, rating value, comment hash/length, model, prompt version, and environment.
 - Evaluation scores preserve allowed contract fields such as trace/request/run correlation, evaluator type/model, evaluation dimension, normalized score, raw score, pass threshold, pass/fail, evaluated model, prompt version, latency, and environment.
 - Unknown, conflicting, targetless, or invalid-range Score Events enter sanitized quarantine with `_dq_errors`, source ids, trace ids where available, and a payload hash.
+
+Prompt version comparison:
+
+- Langfuse-derived generation observations enter the existing `dwd_ai_llm_request_di`; evaluator/judge/test Score Events enter `dwd_ai_evaluation_judgment_di`.
+- `dws_ai_prompt_version_request_1d` remains the single prompt-version DWS. It joins evaluation judgments through `request_id` when a unique LLM request prompt key exists, so a score is not copied across every prompt sharing the same version/model.
+- Missing prompt metadata is grouped as `unknown`. Same-day `request_id` conflicts across multiple prompt/version/model keys are surfaced through `metadata_conflict_cnt_1d`.
+- `ads_observability_prompt_prompt_version_metrics` consumes the DWS and keeps counts plus score numerator/denominator. Success rate, error rate, pass rate and average score are derived from summed numerators and denominators in queries.
 
 Run the checked-in representative fixture:
 

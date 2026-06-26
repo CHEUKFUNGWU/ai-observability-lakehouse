@@ -793,7 +793,13 @@ PROMPT_VERSION_REQUEST_1D_FLINK_COLUMNS: tuple[str, ...] = (
     "p95_latency_ms BIGINT",
     "total_token_cnt_1d BIGINT",
     "estimated_cost_amt_1d DOUBLE",
+    "evaluation_cnt_1d BIGINT",
+    "pass_cnt_1d BIGINT",
+    "fail_cnt_1d BIGINT",
+    "evaluation_score_num_1d DOUBLE",
+    "evaluation_score_den_1d BIGINT",
     "avg_evaluation_score DOUBLE",
+    "metadata_conflict_cnt_1d BIGINT",
 )
 
 PROMPT_VERSION_REQUEST_1D_DORIS_COLUMNS: tuple[str, ...] = (
@@ -808,7 +814,13 @@ PROMPT_VERSION_REQUEST_1D_DORIS_COLUMNS: tuple[str, ...] = (
     "p95_latency_ms BIGINT NOT NULL",
     "total_token_cnt_1d BIGINT NOT NULL",
     "estimated_cost_amt_1d DOUBLE NOT NULL",
+    "evaluation_cnt_1d BIGINT NOT NULL",
+    "pass_cnt_1d BIGINT NOT NULL",
+    "fail_cnt_1d BIGINT NOT NULL",
+    "evaluation_score_num_1d DOUBLE NOT NULL",
+    "evaluation_score_den_1d BIGINT NOT NULL",
     "avg_evaluation_score DOUBLE NULL",
+    "metadata_conflict_cnt_1d BIGINT NOT NULL",
 )
 
 LLM_FEATURE_ENV_REQUEST_1D_FLINK_COLUMNS: tuple[str, ...] = (
@@ -1110,7 +1122,13 @@ def build_prompt_version_request_1d_projection(metrics: DataFrame) -> DataFrame:
         "p95_latency_ms",
         "total_token_cnt_1d",
         "estimated_cost_amt_1d",
+        "evaluation_cnt_1d",
+        "pass_cnt_1d",
+        "fail_cnt_1d",
+        "evaluation_score_num_1d",
+        "evaluation_score_den_1d",
         "avg_evaluation_score",
+        "metadata_conflict_cnt_1d",
     )
 
 

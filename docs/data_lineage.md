@@ -105,7 +105,8 @@ dwd_ai_llm_request_di
   ├─> dws_ai_llm_feature_env_request_1d
   ├─> dws_ai_llm_region_request_1d
   ├─> dws_ai_cost_team_request_1d <─ dim_user_df / dim_team_df
-  ├─> dws_ai_prompt_version_request_1d <─ evaluation DWS
+  ├─> dws_ai_prompt_version_request_1d <─ dwd_ai_evaluation_judgment_di (request_id score attribution)
+  │    └─> ads_observability_prompt_prompt_version_metrics
   ├─> ads_observability_sla_feature_report
   └─> ads_observability_cost_feature_anomaly
 ```

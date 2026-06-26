@@ -218,7 +218,45 @@ ORDER BY total_tokens DESC;
 
 ---
 
-## 13. Tool Failure Rate
+## 13. Prompt Version Comparison
+
+### Grain
+
+`date`, `prompt_id`, `prompt_version`, `model_name` in `ads_observability_prompt_prompt_version_metrics`.
+
+### Stored Components
+
+- `request_count`, `success_count`, `error_count`
+- `total_tokens`, `estimated_cost_usd`
+- `avg_latency_ms`, `p95_latency_ms`
+- `evaluation_count`, `pass_count`, `fail_count`
+- `evaluation_score_numerator`, `evaluation_score_denominator`
+- `metadata_conflict_count`
+
+### Derived Rates
+
+Rates are derived at query time from summed numerators and denominators:
+
+```sql
+SELECT
+    prompt_id,
+    prompt_version,
+    model_name,
+    SUM(success_count) / NULLIF(SUM(request_count), 0) AS success_rate,
+    SUM(error_count) / NULLIF(SUM(request_count), 0) AS error_rate,
+    SUM(pass_count) / NULLIF(SUM(evaluation_count), 0) AS pass_rate,
+    SUM(evaluation_score_numerator) / NULLIF(SUM(evaluation_score_denominator), 0) AS avg_evaluation_score
+FROM ai_observability.ads_observability_prompt_prompt_version_metrics
+GROUP BY prompt_id, prompt_version, model_name;
+```
+
+### Metadata Handling
+
+Missing `prompt_id`, `prompt_version`, or `model_name` values are grouped as `unknown`. If the same `request_id` maps to multiple prompt/version/model keys on the same date, `metadata_conflict_count` exposes the conflict and evaluation scores are not duplicated across conflicting prompt keys.
+
+---
+
+## 14. Tool Failure Rate
 
 ### Definition
 
@@ -239,7 +277,7 @@ ORDER BY failure_rate DESC;
 
 ---
 
-## 14. Resolved Session Count
+## 15. Resolved Session Count
 
 ### Definition
 
@@ -249,7 +287,7 @@ Session duration is measured from the first request start to the last request co
 
 ---
 
-## 15. Executive Weekly Weighted Metrics
+## 16. Executive Weekly Weighted Metrics
 
 ### Definition
 
@@ -266,7 +304,7 @@ total_ai_cost_amt_1w = llm_cost_amt_1w + agent_cost_amt_1w
 
 ---
 
-## 16. Agent Handoff Metrics
+## 17. Agent Handoff Metrics
 
 ### Definition
 
@@ -284,7 +322,7 @@ The Spark batch builder calculates `p95_handoff_latency_ms` with `percentile_app
 
 ---
 
-## 17. Retention Enforcement Metrics
+## 18. Retention Enforcement Metrics
 
 ### Definition
 
@@ -292,7 +330,7 @@ Retention enforcement volume is derived from `dwd_ai_compliance_data_retention_d
 
 ---
 
-## 18. Platform Health Breach
+## 19. Platform Health Breach
 
 ### Definition
 
