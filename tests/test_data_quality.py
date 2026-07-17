@@ -1,6 +1,12 @@
 from pyspark.sql import functions as F
 
-from app.data_quality import split_valid_quarantine, validate_llm_events
+from app.data_quality import (
+    build_quarantine_record,
+    split_valid_quarantine,
+    validate_dataframe,
+    validate_llm_events,
+    validate_record,
+)
 
 
 def make_row(**overrides):
@@ -73,3 +79,73 @@ def test_validate_llm_events_collects_multiple_rule_failures(spark):
     assert "validity:invalid_status" in row["_dq_errors"]
     assert "validity:negative_cost" in row["_dq_errors"]
     assert "validity:invalid_mode" in row["_dq_errors"]
+
+
+def test_generic_spark_adapter_validates_retrieval_fact(spark):
+    events = spark.createDataFrame(
+        [
+            {
+                "retrieval_id": "ret_1",
+                "created_at": "2026-01-01T00:00:00Z",
+                "top_k": 5,
+                "returned_count": 2,
+                "hit_count": 3,
+                "total_latency_ms": 20,
+                "status": "success",
+                "mode": "live",
+            }
+        ]
+    )
+
+    _, quarantine = split_valid_quarantine(
+        validate_dataframe(events, "dwd_ai_retrieval_request_di")
+    )
+
+    assert quarantine.collect()[0]["_dq_errors"] == [
+        "consistency:hit_count_exceeds_returned_count"
+    ]
+
+
+def test_dict_adapter_handles_compound_contract_rules():
+    feedback_errors = validate_record(
+        {
+            "feedback_id": "fb_1",
+            "created_at": "2026-01-01T00:00:00Z",
+            "feedback_type": "rating",
+            "rating_value": 8,
+            "response_latency_ms": 10,
+            "mode": "live",
+        },
+        "dwd_ai_feedback_action_di",
+    )
+    access_errors = validate_record(
+        {
+            "audit_event_id": "audit_1",
+            "created_at": "2026-01-01T00:00:00Z",
+            "ip_address": "a" * 64,
+            "action_type": "query",
+            "resource_type": "dashboard",
+            "data_classification": "internal",
+            "access_granted": False,
+            "denial_reason": None,
+        },
+        "dwd_ai_compliance_access_audit_di",
+    )
+
+    assert feedback_errors == ["validity:invalid_rating_value"]
+    assert access_errors == ["consistency:missing_denial_reason"]
+
+
+def test_quarantine_builder_hashes_source_and_deduplicates_errors():
+    row = build_quarantine_record(
+        {"request_id": "req_1"},
+        ["validity:invalid_status", "validity:invalid_status"],
+        source_system="langfuse",
+        source_entity="generation",
+        source_id="gen_1",
+        source_payload={"input": "sensitive"},
+    )
+
+    assert row["_dq_errors"] == ["validity:invalid_status"]
+    assert len(row["_source_payload_hash"]) == 64
+    assert "input" not in row

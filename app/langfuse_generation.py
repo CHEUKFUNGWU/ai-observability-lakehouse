@@ -4,10 +4,13 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
+from app.data_quality import (
+    build_quarantine_record as build_dq_quarantine_record,
+    validate_record,
+)
 from app.llm_event import text_sha256
 
 
-ALLOWED_LLM_REQUEST_MODES = {"mock", "live", "replay", "hermes"}
 REQUIRED_TEXT_FIELDS = (
     "request_id",
     "trace_id",
@@ -30,8 +33,14 @@ REQUIRED_TEXT_FIELDS = (
 def normalize_generation_records(records: Iterable[dict[str, Any]]) -> tuple[list[dict], list[dict]]:
     valid: list[dict] = []
     quarantine: list[dict] = []
+    seen_source_payloads: set[str] = set()
 
     for record in records:
+        source_payload_hash = text_sha256(_canonical_json(record))
+        if source_payload_hash in seen_source_payloads:
+            continue
+        seen_source_payloads.add(source_payload_hash)
+
         normalized, errors = normalize_generation_record(record)
         if errors:
             quarantine.append(build_quarantine_record(record, normalized, errors))
@@ -55,15 +64,16 @@ def normalize_generation_record(record: dict[str, Any]) -> tuple[dict, list[str]
 
 
 def build_quarantine_record(record: dict[str, Any], normalized: dict, errors: list[str]) -> dict:
-    return {
-        **normalized,
-        "_dq_status": "quarantine",
-        "_dq_errors": errors,
-        "_source_system": "langfuse",
-        "_source_entity": "generation",
-        "_source_id": str(_first_present(record, ("id",), ("generationId",), ("observationId",), default="")),
-        "_source_payload_hash": text_sha256(_canonical_json(record)),
-    }
+    return build_dq_quarantine_record(
+        normalized,
+        errors,
+        source_system="langfuse",
+        source_entity="generation",
+        source_id=str(
+            _first_present(record, ("id",), ("generationId",), ("observationId",), default="")
+        ),
+        source_payload=record,
+    )
 
 
 def _build_llm_request_event(record: dict[str, Any]) -> dict:
@@ -95,7 +105,7 @@ def _build_llm_request_event(record: dict[str, Any]) -> dict:
     status = _normalize_status(record, metadata)
     error_type = _normalize_error_type(record, metadata, status)
     http_status = _to_int(_metadata_value(metadata, "http_status", "status_code"), default=500 if status == "error" else 200)
-    cost = _extract_cost(record, metadata)
+    cost, cost_source = _extract_cost_with_source(record, metadata)
 
     event = {
         "request_id": request_id,
@@ -149,6 +159,7 @@ def _build_llm_request_event(record: dict[str, Any]) -> dict:
         "error_type": error_type,
         "http_status": http_status,
         "estimated_cost_usd": cost,
+        "estimated_cost_source": cost_source,
         "mode": str(_metadata_value(metadata, "mode", default="replay")),
         "region": str(_metadata_value(metadata, "region", default="")),
         "environment": str(_metadata_value(metadata, "environment", "env", default="")),
@@ -159,7 +170,7 @@ def _build_llm_request_event(record: dict[str, Any]) -> dict:
 
 
 def _validate_normalized_event(event: dict) -> list[str]:
-    errors: list[str] = []
+    errors = validate_record(event, "dwd_ai_llm_request_di")
     for field in REQUIRED_TEXT_FIELDS:
         if event.get(field) in (None, ""):
             errors.append(f"completeness:missing_{field}")
@@ -169,29 +180,14 @@ def _validate_normalized_event(event: dict) -> list[str]:
     total_tokens = event.get("total_tokens")
     if prompt_tokens is None:
         errors.append("completeness:missing_prompt_tokens")
-    elif prompt_tokens < 0:
-        errors.append("validity:negative_prompt_tokens")
     if completion_tokens is None:
         errors.append("completeness:missing_completion_tokens")
-    elif completion_tokens < 0:
-        errors.append("validity:negative_completion_tokens")
     if total_tokens is None:
         errors.append("completeness:missing_total_tokens")
-    elif prompt_tokens is not None and completion_tokens is not None and total_tokens != prompt_tokens + completion_tokens:
-        errors.append("consistency:token_total_mismatch")
-
-    if event.get("latency_ms", 0) <= 0:
-        errors.append("validity:non_positive_latency")
-    if event.get("status") not in {"success", "error"}:
-        errors.append("validity:invalid_status")
-    if event.get("estimated_cost_usd", 0.0) < 0:
-        errors.append("validity:negative_cost")
-    if event.get("mode") not in ALLOWED_LLM_REQUEST_MODES:
-        errors.append("validity:invalid_mode")
     if not 100 <= event.get("http_status", 0) <= 599:
         errors.append("validity:invalid_http_status")
 
-    return errors
+    return list(dict.fromkeys(errors))
 
 
 def _merged_metadata(record: dict[str, Any]) -> dict[str, Any]:
@@ -222,15 +218,26 @@ def _extract_token_count(record: dict[str, Any], metadata: dict[str, Any], kind:
 
 
 def _extract_cost(record: dict[str, Any], metadata: dict[str, Any]) -> float:
-    value = _first_present(
+    return _extract_cost_with_source(record, metadata)[0]
+
+
+def _extract_cost_with_source(record: dict[str, Any], metadata: dict[str, Any]) -> tuple[float, str]:
+    langfuse_cost = _first_present(
         record,
         ("costDetails", "total"),
         ("costDetails", "totalCost"),
         ("cost_details", "total"),
         ("totalCost",),
-        default=_metadata_value(metadata, "estimated_cost_usd", "total_cost_usd", default=0.0),
+        default=None,
     )
-    return _to_float(value, default=0.0)
+    if langfuse_cost is not None:
+        return _to_float(langfuse_cost, default=0.0), "langfuse_cost_details"
+
+    metadata_cost = _metadata_value(metadata, "estimated_cost_usd", "total_cost_usd", default=None)
+    if metadata_cost is not None:
+        return _to_float(metadata_cost, default=0.0), "metadata_estimate"
+
+    return 0.0, "default_zero"
 
 
 def _normalize_status(record: dict[str, Any], metadata: dict[str, Any]) -> str:

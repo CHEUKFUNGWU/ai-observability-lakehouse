@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Iterable
 
+from app.data_quality import build_quarantine_record
 from app.langfuse_generation import (
     _canonical_json,
     _canonical_text,
@@ -577,16 +578,17 @@ def _build_quarantine_record(
     errors: list[str],
     normalized: dict,
 ) -> dict:
-    return {
-        **normalized,
-        "_dq_status": "quarantine",
-        "_dq_errors": errors,
-        "_source_system": "langfuse",
-        "_source_entity": source_entity,
-        "_source_id": str(_first_present(source, ("id",), ("observationId",), ("traceId",), default="")),
-        "_source_trace_id": trace_id,
-        "_source_payload_hash": text_sha256(_canonical_json(source)),
-    }
+    return build_quarantine_record(
+        normalized,
+        errors,
+        source_system="langfuse",
+        source_entity=source_entity,
+        source_id=str(
+            _first_present(source, ("id",), ("observationId",), ("traceId",), default="")
+        ),
+        source_payload=source,
+        evidence={"_source_trace_id": trace_id},
+    )
 
 
 def _optional_string(value: Any) -> str | None:

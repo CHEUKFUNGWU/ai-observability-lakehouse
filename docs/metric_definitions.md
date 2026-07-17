@@ -1,5 +1,13 @@
 # Metric Definitions
 
+LLM request DWS metric policy is centralized in `app/dws_metric_definitions.py` for
+the feature, feature-environment, and region daily grains. The module owns each
+grain, additive measures, average latency, maximum latency, and percentile policy.
+Spark executes the definition with `percentile_approx`; Flink SQL is verified
+against the same definition and, under ADR 004, emits `p95_latency_ms = 0` when the
+streaming engine cannot calculate a percentile. `max_latency_ms` remains a separate
+upper-bound measure and must never be labeled as p95.
+
 ## 1. Request Count
 
 ### Definition
@@ -144,7 +152,7 @@ WHERE status = 'success';
 95th percentile request latency.
 
 This query is for the Doris DWD fact table, where percentile computation is supported directly.
-The local Flink DWS layer stores `max_latency_ms` plus a placeholder `p95_latency_ms = 0` because the current Flink streaming SQL path uses `MAX(latency_ms)` instead of a percentile aggregate.
+The local Flink DWS layer stores `max_latency_ms` plus a placeholder `p95_latency_ms = 0` because the current Flink streaming SQL path does not provide the required percentile aggregate.
 
 ### SQL
 
@@ -256,7 +264,88 @@ Missing `prompt_id`, `prompt_version`, or `model_name` values are grouped as `un
 
 ---
 
-## 14. Tool Failure Rate
+## 14. Trace Health Detail
+
+### Grain
+
+One row per unhealthy Trace Envelope in `ads_observability_trace_health_detail`.
+
+### Stored Components
+
+- Correlation IDs: `trace_id`, `run_id`, `span_id`, `request_id`, `tool_call_id`, `retrieval_id`
+- Bottleneck metadata: `bottleneck_node_type`, `bottleneck_node_id`, `bottleneck_status`, `bottleneck_error_type`
+- Metrics: `trace_latency_ms`, `trace_cost_usd`, `trace_total_tokens`, `bottleneck_latency_ms`, `bottleneck_cost_usd`
+- Flags: `is_high_cost_trace`, `is_slow_trace`, `is_failed_trace`, `has_failed_child_observation`, `has_slow_child_observation`, `has_missing_child_facts`
+- Privacy-safe payload fields: `prompt_hash`, `response_hash`, `query_text_hash`, `bottleneck_input_size`, `bottleneck_output_size`
+
+`trace_latency_ms` is the elapsed time from the earliest available child/run start to the latest derived end. When source facts do not contain usable timestamps, it falls back to the maximum observed node duration.
+
+### SQL
+
+```sql
+SELECT
+    date,
+    trace_id,
+    bottleneck_node_type,
+    bottleneck_node_id,
+    trace_latency_ms,
+    trace_cost_usd,
+    trace_status,
+    child_observation_summary
+FROM ai_observability.ads_observability_trace_health_detail
+WHERE is_high_cost_trace
+   OR is_slow_trace
+   OR is_failed_trace
+ORDER BY date DESC, trace_cost_usd DESC, trace_latency_ms DESC;
+```
+
+### Metadata Handling
+
+The ADS is built directly from LLM request, Agent run/span/tool call, and retrieval DWD facts. It intentionally does not create a trace/session DWS because Langfuse trace boundaries are Trace Envelopes until applications provide stable run or session semantics. Raw prompt/response text, tool arguments, and tool result text are excluded.
+
+---
+
+## 15. Evaluation Dataset/Experiment Regression
+
+### Grain
+
+One row per dataset, experiment, configured baseline/candidate variant-model-prompt pair, and evaluation dimension in `ads_observability_evaluation_dataset_experiment_regression`.
+
+### Stored Components
+
+Each side stores:
+
+- `evaluation_count`, `pass_count`, `fail_count`
+- `score_numerator`, `score_denominator`
+- `latency_ms_numerator`, `latency_ms_denominator`
+- `estimated_cost_usd_numerator`, `estimated_cost_usd_denominator`
+
+The concrete columns use `baseline_` and `candidate_` prefixes. Dataset, experiment, variant role, model, prompt version, and evaluation dimension are comparison dimensions. Latency and estimated cost are attributed from the LLM Request with the same `request_id`; their denominators count only matched, non-null request measures.
+
+### Derived Metrics
+
+```text
+baseline_pass_rate = baseline_pass_count / baseline_evaluation_count
+candidate_pass_rate = candidate_pass_count / candidate_evaluation_count
+baseline_avg_score = baseline_score_numerator / baseline_score_denominator
+candidate_avg_score = candidate_score_numerator / candidate_score_denominator
+baseline_avg_latency_ms = baseline_latency_ms_numerator / baseline_latency_ms_denominator
+candidate_avg_latency_ms = candidate_latency_ms_numerator / candidate_latency_ms_denominator
+baseline_avg_estimated_cost_usd = baseline_estimated_cost_usd_numerator / baseline_estimated_cost_usd_denominator
+candidate_avg_estimated_cost_usd = candidate_estimated_cost_usd_numerator / candidate_estimated_cost_usd_denominator
+score_delta = candidate_avg_score - baseline_avg_score
+pass_rate_delta = candidate_pass_rate - baseline_pass_rate
+cost_increase_rate = (candidate_avg_estimated_cost_usd - baseline_avg_estimated_cost_usd) / baseline_avg_estimated_cost_usd
+latency_increase_rate = (candidate_avg_latency_ms - baseline_avg_latency_ms) / baseline_avg_latency_ms
+```
+
+`is_quality_regression` is true when candidate average score or pass rate is lower than baseline beyond the configured comparison threshold. Cost and latency flags compare their candidate increase rates with their thresholds. The checked-in Doris query uses zero thresholds; the Spark comparison helper accepts explicit thresholds. Every division is guarded; a zero denominator yields NULL for the rate and dependent indicator instead of false or zero.
+
+Rates and indicators are query-time outputs, not physical ADS columns. Multiple component rows must be summed before division; daily or partial rates must never be averaged.
+
+---
+
+## 16. Tool Failure Rate
 
 ### Definition
 
@@ -277,7 +366,7 @@ ORDER BY failure_rate DESC;
 
 ---
 
-## 15. Resolved Session Count
+## 17. Resolved Session Count
 
 ### Definition
 
@@ -287,7 +376,7 @@ Session duration is measured from the first request start to the last request co
 
 ---
 
-## 16. Executive Weekly Weighted Metrics
+## 18. Executive Weekly Weighted Metrics
 
 ### Definition
 
@@ -304,7 +393,7 @@ total_ai_cost_amt_1w = llm_cost_amt_1w + agent_cost_amt_1w
 
 ---
 
-## 17. Agent Handoff Metrics
+## 19. Agent Handoff Metrics
 
 ### Definition
 
@@ -322,7 +411,7 @@ The Spark batch builder calculates `p95_handoff_latency_ms` with `percentile_app
 
 ---
 
-## 18. Retention Enforcement Metrics
+## 20. Retention Enforcement Metrics
 
 ### Definition
 
@@ -330,7 +419,7 @@ Retention enforcement volume is derived from `dwd_ai_compliance_data_retention_d
 
 ---
 
-## 19. Platform Health Breach
+## 21. Platform Health Breach
 
 ### Definition
 

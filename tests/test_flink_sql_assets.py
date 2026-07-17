@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from app.data_quality import render_flink_where_clause
+from app.dws_metric_definitions import render_flink_llm_request_aggregates
 from app.warehouse_contract import (
     render_agent_team_run_1d_flink_columns,
     render_agent_orchestration_flink_columns,
@@ -172,12 +174,17 @@ def test_paimon_layers_use_expected_tables():
 
 def test_flink_prompt_version_dws_reuses_existing_prompt_table_and_score_numerators():
     dws_sql = read_asset("flink/sql/30_build_dws_from_dwd.sql")
+    prompt_version_insert = dws_sql.split(
+        "INSERT INTO paimon_lake.dws.dws_ai_prompt_version_request_1d", 1
+    )[1].split("INSERT INTO", 1)[0]
 
     assert "INSERT INTO paimon_lake.dws.dws_ai_prompt_version_request_1d" in dws_sql
     assert "unique_request_prompt_keys" in dws_sql
     assert "evaluation_score_num_1d" in dws_sql
     assert "evaluation_score_den_1d" in dws_sql
     assert "metadata_conflict_cnt_1d" in dws_sql
+    assert "CAST(0 AS BIGINT) AS p95_latency_ms" in prompt_version_insert
+    assert "CAST(MAX(latency_ms) AS BIGINT) AS p95_latency_ms" not in prompt_version_insert
 
 
 def test_flink_sql_layer_dependencies_are_explicit():
@@ -254,6 +261,36 @@ def test_flink_sql_layer_dependencies_are_explicit():
     assert "CAST(MAX(latency_ms) AS BIGINT) AS max_latency_ms" in dws_sql
     assert "CAST(0 AS BIGINT) AS p95_latency_ms" in dws_sql
     assert "PERCENTILE_CONT(" not in dws_sql
+
+
+def test_flink_dwd_where_clauses_share_the_dq_registry():
+    renderers = {
+        "dwd_ai_llm_request_di": render_llm_request_where_clause,
+        "dwd_ai_retrieval_request_di": render_retrieval_request_where_clause,
+        "dwd_ai_feedback_action_di": render_feedback_action_where_clause,
+        "dwd_ai_guardrail_check_di": render_guardrail_check_where_clause,
+        "dwd_ai_evaluation_judgment_di": render_evaluation_judgment_where_clause,
+        "dwd_ai_compliance_access_audit_di": render_compliance_access_audit_where_clause,
+        "dwd_ai_compliance_data_retention_di": render_compliance_data_retention_where_clause,
+        "dwd_ai_agent_orchestration_di": render_agent_orchestration_where_clause,
+    }
+
+    for table_name, legacy_renderer in renderers.items():
+        assert render_flink_where_clause(table_name) == legacy_renderer()
+
+
+def test_flink_llm_daily_grains_use_shared_metric_policy():
+    dws_sql = read_asset("flink/sql/30_build_dws_from_dwd.sql")
+
+    for table_name in (
+        "dws_ai_llm_feature_env_request_1d",
+        "dws_ai_llm_region_request_1d",
+    ):
+        insert = dws_sql.split(f"INSERT INTO paimon_lake.dws.{table_name}", 1)[1].split(
+            "INSERT INTO", 1
+        )[0]
+        assert render_flink_llm_request_aggregates(table_name) in insert
+        assert "CAST(MAX(latency_ms) AS BIGINT) AS p95_latency_ms" not in insert
 
 
 def test_flink_verify_sql_covers_dwd_and_dws_layers():
