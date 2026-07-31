@@ -123,3 +123,7 @@ tests/      Unit, contract, SQL asset and optional Paimon integration tests
 ```
 
 Please read [AGENTS.md](AGENTS.md) before contributing or changing data assets.
+
+## License
+
+Released under the [MIT License](LICENSE).
