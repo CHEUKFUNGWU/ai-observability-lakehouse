@@ -102,3 +102,7 @@ tests/      单元、契约、SQL 资产和可选 Paimon 集成测试
 ```
 
 贡献或修改数据资产前，请先阅读 [AGENTS.md](AGENTS.md)。
+
+## 许可证
+
+本项目基于 [MIT License](LICENSE) 发布。

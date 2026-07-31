@@ -37,6 +37,7 @@
 - `three_tier_domain_expansion_plan.md`
 - `dashboard_implementation_plan.md`
 - `migration_clickhouse_to_doris.md`
+- `gravitino_integration_plan.md`
 
 当前状态以根目录 `README.md`、本索引的当前态文档、代码、配置、DDL 和测试为准。
 
