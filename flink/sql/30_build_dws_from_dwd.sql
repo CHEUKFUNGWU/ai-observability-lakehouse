@@ -281,7 +281,7 @@ SELECT
     SUM(estimated_cost_usd) AS estimated_cost_amt_1d,
     AVG(latency_ms) AS avg_latency_ms,
     CAST(MAX(latency_ms) AS BIGINT) AS max_latency_ms,
-    CAST(MAX(latency_ms) AS BIGINT) AS p95_latency_ms
+    CAST(0 AS BIGINT) AS p95_latency_ms
 FROM paimon_lake.dwd.dwd_ai_llm_request_di
 GROUP BY `date`, app_name, feature_name, model_name, environment;
 
@@ -301,7 +301,7 @@ SELECT
     SUM(estimated_cost_usd) AS estimated_cost_amt_1d,
     AVG(latency_ms) AS avg_latency_ms,
     CAST(MAX(latency_ms) AS BIGINT) AS max_latency_ms,
-    CAST(MAX(latency_ms) AS BIGINT) AS p95_latency_ms
+    CAST(0 AS BIGINT) AS p95_latency_ms
 FROM paimon_lake.dwd.dwd_ai_llm_request_di
 GROUP BY `date`, region, environment, app_name, model_name;
 

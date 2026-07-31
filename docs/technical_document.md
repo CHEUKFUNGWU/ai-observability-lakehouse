@@ -34,7 +34,7 @@
 
 - `*_event.py`：dataclass/解析逻辑和领域事件。
 - `warehouse_contract.py`：核心字段契约、各表粒度、跨引擎列定义与验证规则。
-- `data_quality.py`：Spark 行级校验和 valid/quarantine 分流。
+- `data_quality.py`：按 DWD 表注册统一验证规则，并提供 Spark DataFrame、Flink SQL、Python dict 三种适配器及安全 quarantine evidence 构造。
 - `model_pricing.py`：模型价格配置与估算逻辑。
 - `pipeline_metadata.py`：有限作业的行数、耗时、状态和 quarantine 元数据。
 - `deepseek_client.py`、`logging_utils.py`：源适配和通用日志能力。
@@ -127,6 +127,12 @@ erDiagram
 ## 6. 一致性与数据质量
 
 ### 6.1 契约
+
+DQ 的外部接口以目标 DWD 表名为键：`validate_dataframe` 执行 Spark 行级校验，
+`render_flink_where_clause` 生成 Flink 过滤条件，`validate_record` 在 source adapter
+边界校验 Python record。三种适配器读取同一个 `ValidationRule` 注册表，错误统一为
+`{category}:{code}`。`build_quarantine_record` 只保留 normalized 安全字段、source id、
+错误列表和 source payload hash，不复制原始 prompt、response 或工具参数。
 
 `app/warehouse_contract.py` 至少维护：
 

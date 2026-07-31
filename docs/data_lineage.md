@@ -162,7 +162,7 @@ Superset 的三个当前 bundle 使用 Doris 表和 `sql/doris_dashboard_queries
 ## 6. 质量与审计血缘
 
 - Spark DWD 记录 input/output/quarantine row counts 到 `data/warehouse/pipeline_runs.jsonl`（适用作业）。
-- invalid rows 保留 `_dq_errors`，用于定位 completeness/validity/consistency 失败。
+- invalid rows 保留 `_dq_errors`，用于定位 completeness/validity/consistency 失败。Spark、Flink 和 Python source adapter 通过 `app/data_quality.py` 的按表规则注册表共享错误语义；source quarantine evidence 保存 payload hash，不保存原始敏感 payload。
 - Flink `91_verify_dwd_count.sql`、`92_verify_dws_metrics.sql` 提供运行后表级验证。
 - `dwd_ai_compliance_data_retention_di` 记录数据生命周期动作，但不会自动执行 retention；执行系统必须产出证据事件。
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
+from app.data_quality import build_quarantine_record
 from app.langfuse_generation import (
     _canonical_json,
     _canonical_text,
@@ -395,16 +396,19 @@ def _build_quarantine_record(
     errors: list[str],
     normalized: dict,
 ) -> dict:
-    return {
-        **normalized,
-        "_dq_status": "quarantine",
-        "_dq_errors": errors,
-        "_source_system": "langfuse",
-        "_source_entity": "score_event",
-        "_source_id": str(_first_present(record, ("id",), ("scoreId",), ("score_id",), default="")),
-        "_source_trace_id": _context_value(record, {}, trace_context, ("traceId",), ("trace_id",), default=""),
-        "_source_payload_hash": text_sha256(_canonical_json(record)),
-    }
+    return build_quarantine_record(
+        normalized,
+        errors,
+        source_system="langfuse",
+        source_entity="score_event",
+        source_id=str(_first_present(record, ("id",), ("scoreId",), ("score_id",), default="")),
+        source_payload=record,
+        evidence={
+            "_source_trace_id": _context_value(
+                record, {}, trace_context, ("traceId",), ("trace_id",), default=""
+            )
+        },
+    )
 
 
 def _trace_name(trace_context: dict[str, Any] | None) -> str:

@@ -13,6 +13,10 @@ class ValidationRule:
     category: str
     code: str
 
+    @property
+    def error(self) -> str:
+        return f"{self.category}:{self.code}"
+
 
 @dataclass(frozen=True)
 class FieldContract:

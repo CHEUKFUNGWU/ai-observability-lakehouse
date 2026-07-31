@@ -1,5 +1,13 @@
 # Metric Definitions
 
+LLM request DWS metric policy is centralized in `app/dws_metric_definitions.py` for
+the feature, feature-environment, and region daily grains. The module owns each
+grain, additive measures, average latency, maximum latency, and percentile policy.
+Spark executes the definition with `percentile_approx`; Flink SQL is verified
+against the same definition and, under ADR 004, emits `p95_latency_ms = 0` when the
+streaming engine cannot calculate a percentile. `max_latency_ms` remains a separate
+upper-bound measure and must never be labeled as p95.
+
 ## 1. Request Count
 
 ### Definition
@@ -144,7 +152,7 @@ WHERE status = 'success';
 95th percentile request latency.
 
 This query is for the Doris DWD fact table, where percentile computation is supported directly.
-The local Flink DWS layer stores `max_latency_ms` plus a placeholder `p95_latency_ms = 0` because the current Flink streaming SQL path uses `MAX(latency_ms)` instead of a percentile aggregate.
+The local Flink DWS layer stores `max_latency_ms` plus a placeholder `p95_latency_ms = 0` because the current Flink streaming SQL path does not provide the required percentile aggregate.
 
 ### SQL
 
